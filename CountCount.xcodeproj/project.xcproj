@@ -50,6 +50,7 @@
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SDKROOT": "macosx",
         "SUPPORTED_PLATFORMS": "macosx",
+        "SWIFT_VERSION": "5.0",
       },
     },
   ],
