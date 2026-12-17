@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          xcodebuild -project CountCount.xcodeproj -scheme CountCount \
+            -configuration Release -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Sign and pack
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/build/Build/Products/Release/CountCount.app"
+          root="$RUNNER_TEMP/dmg"
+          entitlements="$RUNNER_TEMP/CountCount.entitlements"
+          mkdir -p "$root"
+          cp -R "$app" "$root/"
+          cat > "$entitlements" << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>com.apple.security.app-sandbox</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+          codesign --force --sign - \
+            --entitlements "$entitlements" \
+            --options runtime \
+            "$root/CountCount.app"
+          ln -s /Applications "$root/Applications"
+          hdiutil create -volname "CountCount" -srcfolder "$root" \
+            -ov -format UDZO CountCount.dmg
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" CountCount.dmg \
+            --title "CountCount ${GITHUB_REF_NAME}" \
+            --notes "Menu bar countdown. Drag CountCount.app to Applications. This build is ad-hoc signed and not notarized."
